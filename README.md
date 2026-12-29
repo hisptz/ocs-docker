@@ -1,10 +1,10 @@
 # Open Climate Service Docker
 
-A generic climate data API service, built on top of the [open-climate-service](https://github.com/dhis2/open-climate-service) framework. It exposes climate datasets (temperature, precipitation, indices, etc.) via a REST/OpenEO-compatible API for the South Sudan geographic extent.
+A generic climate data API service, built on top of the [Open Geo Service](https://github.com/dhis2/open-geo-service) framework (formerly Open Climate Service). It exposes climate datasets (temperature, precipitation, indices, etc.) via a REST/OpenEO-compatible API for the South Sudan geographic extent.
 
 ## Requirements
 
-- Python 3.13+
+- Python 3.12+
 - [uv](https://docs.astral.sh/uv/) package manager
 
 ## Setup
@@ -30,10 +30,10 @@ data_dir: ./data
 plugins_dir: ./plugins/
 ```
 
-Copy `.env` and set the config path:
+Create `.env` from the example (`cp .env.example .env`). It points at the config file:
 
 ```bash
-CLIMATE_SERVICE_CONFIG=/path/to/climate-service.yaml
+GEOSERVICE_CONFIG=climate-service.yaml
 ```
 
 ## Running
@@ -42,7 +42,7 @@ CLIMATE_SERVICE_CONFIG=/path/to/climate-service.yaml
 make run
 ```
 
-The API will be available at `http://localhost:8000`.
+The API will be available at `http://localhost:8000`. This local install has no web interface; run the Docker image for that.
 
 ## Docker
 
@@ -51,17 +51,33 @@ Build and run with Docker:
 ```bash
 docker build -t hisptz/ocs .
 
+mkdir -p data
+
 docker run -p 8000:8000 \
+  --user "$(id -u):$(id -g)" \
+  --env-file .env \
   -v $(pwd)/data:/app/data \
-  -e CLIMATE_SERVICE_CONFIG=/app/climate-service.yaml \
-  ocs
+  -v $(pwd)/climate-service.yaml:/app/climate-service.yaml:ro \
+  hisptz/ocs
 ```
+
+The image builds on `ghcr.io/dhis2/open-geo-service:main`, so a rebuild with `docker build --pull` picks up upstream changes. It holds no config: mount yours as above. Data source keys (`CDS_API_KEY`, `EDH_API_KEY`) come from `.env`; write them without quotes.
+
+The container must be able to write to the data folder, or it stops at startup with `Permission denied: '/app/data/writer.lock'`. `--user` runs it as you, so it can write to your `./data`. Without `--user` it runs as uid 999, which suits a named volume or a folder owned by 999.
 
 A pre-built image is published to the GitHub Container Registry on every push to `main`:
 
 ```bash
 docker pull ghcr.io/hisptz/ocs:latest
 ```
+
+### Upgrading from an image built before the rename
+
+Upstream renamed Open Climate Service to Open Geo Service. When moving an existing deployment:
+
+- **Back up the data folder first.** The first start moves datasets into `catalog/` and state into `state.sqlite3`; going back means restoring the copy.
+- **Rename the config variable** if you set it: `CLIMATE_SERVICE_CONFIG` is now `GEOSERVICE_CONFIG`. The image already points it at `/app/climate-service.yaml`.
+- **Pass data source keys as environment variables**: `CDS_API_KEY` and `EDH_API_KEY`, for example in `.env`. `~/.ecmwfdatastoresrc` is no longer read. See [Data source credentials](https://open-geo-service.dhis2.org/setup/credentials/).
 
 ## Project Structure
 
@@ -83,4 +99,4 @@ GitHub Actions builds and publishes the Docker image to `ghcr.io` on:
 
 ## License
 
-See [open-climate-service](https://github.com/dhis2/open-climate-service) for upstream licensing.
+See [open-geo-service](https://github.com/dhis2/open-geo-service) for upstream licensing.
